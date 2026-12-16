@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ディス速 (/up) 24時間自動実行スケジューラー管理パネル</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-[#0f172a] text-slate-50 font-sans min-h-screen antialiased selection:bg-blue-500 selection:text-white">
+  <div class="max-w-6xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
+
+    <!-- ヘッダー -->
+    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#334155]">
+      <div class="flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400 shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-2xl font-bold tracking-tight text-white">
+            ディス速 (<span class="text-blue-400 font-mono">/up</span>) 24時間スケジューラー
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-400">
+            2時間＋ランダム揺らぎ間隔タイマー制御 ＆ 常時稼働サーバー構築ツール
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 self-start sm:self-auto">
+        <span id="status-badge" class="px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wider uppercase border bg-red-500/15 text-red-400 border-red-500/50">
+          CONFIG_MISSING
+        </span>
+      </div>
+    </header>
+
+    <!-- ナビゲーションタブ -->
+    <nav class="flex flex-wrap gap-2 mt-6 mb-6 border-b border-[#334155] pb-3" aria-label="タブ切り替え">
+      <button id="tab-btn-dashboard" onclick="switchTab('dashboard')" class="px-4 py-2.5 rounded-lg text-sm font-semibold transition-all bg-blue-600 text-white shadow-sm">
+        ダッシュボード（稼働モニター）
+      </button>
+      <button id="tab-btn-config" onclick="switchTab('config')" class="px-4 py-2.5 rounded-lg text-sm font-semibold transition-all text-slate-300 hover:bg-[#1e293b] hover:text-white flex items-center gap-2">
+        <span>設定 ＆ サーバー一式出力</span>
+        <span id="config-dot" class="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+      </button>
+      <button id="tab-btn-api" onclick="switchTab('api')" class="px-4 py-2.5 rounded-lg text-sm font-semibold transition-all text-slate-300 hover:bg-[#1e293b] hover:text-white">
+        API ＆ ヘルスチェック確認
+      </button>
+    </nav>
+
+    <!-- トースト通知 -->
+    <div id="toast-notification" class="fixed bottom-5 right-5 z-50 hidden">
+      <div class="bg-[#1e293b] border border-emerald-500/50 text-slate-100 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-sm font-medium">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="toast-message">保存しました</span>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- タブ1: ダッシュボード（稼働モニター）                                  -->
+    <!-- ===================================================================== -->
+    <section id="panel-dashboard" class="space-y-6">
+
+      <!-- 未設定警告バナー（初期状態） -->
+      <div id="config-alert-banner" class="bg-red-500/10 border border-red-500/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-start gap-3">
+          <svg class="w-5 h-5 text-red-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+          </svg>
+          <div>
+            <h2 class="text-sm font-bold text-red-300">初期設定が未完了です（CONFIG_MISSING）</h2>
+            <p class="text-xs sm:text-sm text-red-200/80 mt-0.5 leading-relaxed">
+              現在は未設定のため、ダミー接続や自動実行は一切行われていません。「設定 ＆ サーバー一式出力」タブでトークンとチャンネルIDを入力してください。
+            </p>
+          </div>
+        </div>
+        <button onclick="switchTab('config')" class="shrink-0 px-4 py-2.5 bg-red-500 hover:bg-red-600 text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors">
+          設定画面を開く →
+        </button>
+      </div>
+
+      <!-- ブラウザ制限と実稼働アーキテクチャの案内（設定完了後に表示） -->
+      <div id="browser-cors-note" class="hidden bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 text-xs sm:text-sm text-amber-200/90 flex items-start gap-3">
+        <svg class="w-5 h-5 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+        <div class="leading-relaxed">
+          <span class="font-bold text-amber-300">ブラウザ動作と24時間稼働について：</span>
+          ブラウザのセキュリティ制限（CORS）により、静的HTML単体からDiscord Gatewayへ直接WebSocket接続することは仕様上不可能です。この画面では設定したランダム間隔タイマーの動作検証を行えます。実際にDiscordへ自動送信し続けるには、「設定 ＆ サーバー一式出力」からあなたの設定値入りNode.jsサーバー一式をダウンロードして起動してください。
+        </div>
+      </div>
+
+      <!-- ステータスカードグリッド -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- カード1: 対象チャンネル・アカウント -->
+        <div class="bg-[#1e293b] border border-[#334155] rounded-xl p-5">
+          <div class="text-xs font-medium text-slate-400 mb-1.5">送信先チャンネル ＆ トークン状態</div>
+          <div id="dash-target-info" class="text-base font-bold text-slate-200 font-mono break-all">未設定</div>
+          <div id="dash-token-mask" class="text-xs text-slate-400 mt-1 font-mono">トークン: 未設定</div>
+        </div>
+
+        <!-- カード2: セッション稼働時間 -->
+        <div class="bg-[#1e293b] border border-[#334155] rounded-xl p-5">
+          <div class="text-xs font-medium text-slate-400 mb-1.5">コントロールパネル稼働時間</div>
+          <div id="dash-uptime" class="text-xl font-bold text-white font-mono">0日 0時間 0分 0秒</div>
+          <div class="text-xs text-slate-400 mt-1">現在のブラウザセッション経過時間</div>
+        </div>
+
+        <!-- カード3: ランダム実行間隔ルール -->
+        <div class="bg-[#1e293b] border border-[#334155] rounded-xl p-5">
+          <div class="text-xs font-medium text-slate-400 mb-1.5">実行コマンド ＆ ランダム間隔</div>
+          <div id="dash-interval-policy" class="text-base font-bold text-blue-400 font-mono">/up (120分 + ランダム1〜15分)</div>
+          <div id="dash-last-jitter" class="text-xs text-slate-400 mt-1">次回待機時間: 待機中</div>
+        </div>
+
+        <!-- カード4: 次回実行カウントダウン -->
+        <div class="bg-[#1e293b] border border-[#334155] rounded-xl p-5">
+          <div class="text-xs font-medium text-slate-400 mb-1.5">次回実行までのカウントダウン</div>
+          <div id="dash-countdown" class="text-2xl font-bold text-emerald-400 font-mono">--:--:--</div>
+          <div id="dash-next-exec" class="text-xs text-slate-400 mt-1">次回予定時刻: 未予約</div>
+        </div>
+
+        <!-- カード5: 最終実行日時 -->
+        <div class="bg-[#1e293b] border border-[#334155] rounded-xl p-5">
+          <div class="text-xs font-medium text-slate-400 mb-1.5">最終実行日時</div>
+          <div id="dash-last-exec" class="text-base font-semibold text-slate-200">実行履歴なし</div>
+          <div class="text-xs text-slate-400 mt-1">実行完了ごとに次回揺らぎを再計算</div>
+        </div>
+
+        <!-- カード6: 累計実行回数 -->
+        <div class="bg-[#1e293b] border border-[#334155] rounded-xl p-5">
+          <div class="text-xs font-medium text-slate-400 mb-1.5">セッション内実行回数</div>
+          <div id="dash-exec-count" class="text-2xl font-bold text-white font-mono">0 回</div>
+          <div class="text-xs text-slate-400 mt-1">タイマーおよび手動実行の合計</div>
+        </div>
+      </div>
+
+      <!-- 操作ボタンパネル -->
+      <div class="bg-[#1e293b] border border-[#334155] rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <button id="btn-toggle-scheduler" onclick="toggleScheduler()" disabled class="px-5 py-2.5 rounded-lg text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+            <span id="btn-toggle-label">スケジューラー開始</span>
+          </button>
+
+          <button id="btn-execute-now" onclick="executeNow()" disabled class="px-5 py-2.5 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+            </svg>
+            <span>今すぐ /up を実行</span>
+          </button>
+        </div>
+
+        <button onclick="clearLogs()" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-[#334155] transition-colors">
+          ログをクリア
+        </button>
+      </div>
+
+      <!-- 実行ログターミナル -->
+      <div class="bg-[#1e293b] border border-[#334155] rounded-xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-blue-400"></span>
+            システム実行ログ
+          </h3>
+          <span class="text-xs text-slate-400 font-mono">最新100件まで保持</span>
+        </div>
+        <div id="runtime-logs" class="bg-[#0b1120] border border-[#334155] rounded-lg p-4 h-72 overflow-y-auto font-mono text-xs space-y-2">
+          <div class="text-slate-500">ログはまだありません。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- タブ2: 設定 ＆ サーバー一式出力                                        -->
+    <!-- ===================================================================== -->
+    <section id="panel-config" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- 左カラム: 設定入力フォーム -->
+        <div class="lg:col-span-7 bg-[#1e293b] border border-[#334155] rounded-xl p-6 space-y-5">
+          <div>
+            <h2 class="text-lg font-bold text-white">アカウント ＆ ランダム間隔設定</h2>
+            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+              入力した設定はブラウザ内（localStorage）に保存され、右側のNode.jsサーバーコード（<code class="text-slate-200 font-mono">.env</code> 等）にも自動反映されます。外部サーバーへ送信されることはありません。
+            </p>
+          </div>
+
+          <form id="config-form" onsubmit="saveConfiguration(event)" class="space-y-4">
+            <!-- DISCORD_TOKEN -->
+            <div>
+              <label for="input-token" class="block text-xs font-bold text-slate-300 mb-1.5">
+                DISCORD_TOKEN（アカウントトークン） <span class="text-red-400">*</span>
+              </label>
+              <div class="relative">
+                <input type="password" id="input-token" placeholder="Discordのユーザートークンを入力" class="w-full bg-[#0f172a] border border-[#334155] focus:border-blue-500 focus:ring-1 focus:ring-blue-500 rounded-lg px-3.5 py-2.5 pr-20 text-sm text-white font-mono outline-none">
+                <button type="button" onclick="toggleTokenVisibility()" id="btn-show-token" class="absolute right-2 top-1/2 -translate-y-1/2 px-2.5 py-1 text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-[#334155]">
+                  表示
+                </button>
+              </div>
+            </div>
+
+            <!-- TARGET_CHANNEL_ID -->
+            <div>
+              <label for="input-channel-id" class="block text-xs font-bold text-slate-300 mb-1.5">
+                TARGET_CHANNEL_ID（実行チャンネルID） <span class="text-red-400">*</span>
+              </label>
+              <input type="text" id="input-channel-id" placeholder="例: 123456789012345678" class="w-full bg-[#0f172a] border border-[#334155] focus:border-blue-500 focus:ring-1 focus:ring-blue-500 rounded-lg px-3.5 py-2.5 text-sm text-white font-mono outline-none">
+            </div>
+
+            <!-- TARGET_BOT_ID & SLASH_COMMAND_NAME -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="input-bot-id" class="block text-xs font-bold text-slate-300 mb-1.5">
+                  TARGET_BOT_ID（ディス速 Bot ID）
+                </label>
+                <input type="text" id="input-bot-id" value="761562078095867916" class="w-full bg-[#0f172a] border border-[#334155] focus:border-blue-500 rounded-lg px-3.5 py-2.5 text-sm text-white font-mono outline-none">
+              </div>
+              <div>
+                <label for="input-command-name" class="block text-xs font-bold text-slate-300 mb-1.5">
+                  SLASH_COMMAND_NAME（コマンド名）
+                </label>
+                <input type="text" id="input-command-name" value="up" class="w-full bg-[#0f172a] border border-[#334155] focus:border-blue-500 rounded-lg px-3.5 py-2.5 text-sm text-white font-mono outline-none">
+              </div>
+            </div>
+
+            <!-- ランダム間隔設定 -->
+            <div class="pt-3 border-t border-[#334155]">
+              <h3 class="text-xs font-bold text-blue-400 mb-3">
+                ランダム実行間隔設定（基本2時間 ＋ ランダム揺らぎ分）
+              </h3>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label for="input-base-min" class="block text-xs font-medium text-slate-300 mb-1">
+                    基本間隔（分）
+                  </label>
+                  <input type="number" id="input-base-min" min="1" max="1440" value="120" class="w-full bg-[#0f172a] border border-[#334155] focus:border-blue-500 rounded-lg px-3 py-2 text-sm text-white font-mono outline-none">
+                </div>
+                <div>
+                  <label for="input-jitter-min" class="block text-xs font-medium text-slate-300 mb-1">
+                    ランダム最小（分）
+                  </label>
+                  <input type="number" id="input-jitter-min" min="0" max="120" value="1" class="w-full bg-[#0f172a] border border-[#334155] focus:border-blue-500 rounded-lg px-3 py-2 text-sm text-white font-mono outline-none">
+                </div>
+                <div>
+                  <label for="input-jitter-max" class="block text-xs font-medium text-slate-300 mb-1">
+                    ランダム最大（分）
+                  </label>
+                  <input type="number" id="input-jitter-max" min="0" max="120" value="15" class="w-full bg-[#0f172a] border border-[#334155] focus:border-blue-500 rounded-lg px-3 py-2 text-sm text-white font-mono outline-none">
+                </div>
+              </div>
+              <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+                デフォルトでは、実行完了のたびに <span class="text-slate-200 font-mono">120分 ＋ 1〜15分（計121〜135分）</span> のランダムな待機時間を毎回再計算して予約します。
+              </p>
+            </div>
+
+            <div class="pt-3 flex flex-wrap items-center gap-3">
+              <button type="submit" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition-colors">
+                設定を保存する
+              </button>
+              <button type="button" onclick="resetConfiguration()" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium rounded-lg border border-[#334155] transition-colors">
+                初期値にリセット
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 右カラム: Node.js 24時間稼働プロジェクトダウンロード -->
+        <div class="lg:col-span-5 bg-[#1e293b] border border-[#334155] rounded-xl p-6 flex flex-col justify-between space-y-5">
+          <div class="space-y-4">
+            <div>
+              <span class="px-2.5 py-1 text-[11px] font-bold tracking-wider bg-blue-500/20 text-blue-300 border border-blue-500/30 rounded-md">
+                24時間常時稼働サーバー一式
+              </span>
+              <h2 class="text-lg font-bold text-white mt-2">実稼働用 Node.js ファイル出力</h2>
+              <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                Render / Railway / VPS 等で24時間稼働させるための完全なプログラム一式です。左で設定したトークン・チャンネルID・ランダム間隔の数値が埋め込まれた状態でダウンロードできます。
+              </p>
+            </div>
+
+            <!-- 個別ファイルダウンロードボタン -->
+            <div class="space-y-2.5">
+              <button onclick="downloadProjectFile('env')" class="w-full flex items-center justify-between px-4 py-3 bg-[#0f172a] hover:bg-slate-800 border border-[#334155] rounded-lg text-left transition-colors group">
+                <div>
+                  <div class="text-sm font-mono font-semibold text-emerald-400 group-hover:text-emerald-300">.env</div>
+                  <div class="text-xs text-slate-400">トークン・チャンネルID・ランダム間隔設定</div>
+                </div>
+                <span class="text-xs font-semibold text-slate-300 bg-slate-800 px-2.5 py-1 rounded border border-[#334155]">DL</span>
+              </button>
+
+              <button onclick="downloadProjectFile('index.js')" class="w-full flex items-center justify-between px-4 py-3 bg-[#0f172a] hover:bg-slate-800 border border-[#334155] rounded-lg text-left transition-colors group">
+                <div>
+                  <div class="text-sm font-mono font-semibold text-blue-400 group-hover:text-blue-300">index.js</div>
+                  <div class="text-xs text-slate-400">Express (/health) ＋ Discord自動実行本体</div>
+                </div>
+                <span class="text-xs font-semibold text-slate-300 bg-slate-800 px-2.5 py-1 rounded border border-[#334155]">DL</span>
+              </button>
+
+              <button onclick="downloadProjectFile('package.json')" class="w-full flex items-center justify-between px-4 py-3 bg-[#0f172a] hover:bg-slate-800 border border-[#334155] rounded-lg text-left transition-colors group">
+                <div>
+                  <div class="text-sm font-mono font-semibold text-amber-400 group-hover:text-amber-300">package.json</div>
+                  <div class="text-xs text-slate-400">依存パッケージ定義ファイル</div>
+                </div>
+                <span class="text-xs font-semibold text-slate-300 bg-slate-800 px-2.5 py-1 rounded border border-[#334155]">DL</span>
+              </button>
+
+              <button onclick="downloadProjectFile('index.html')" class="w-full flex items-center justify-between px-4 py-3 bg-[#0f172a] hover:bg-slate-800 border border-[#334155] rounded-lg text-left transition-colors group">
+                <div>
+                  <div class="text-sm font-mono font-semibold text-purple-400 group-hover:text-purple-300">public/index.html</div>
+                  <div class="text-xs text-slate-400">サーバー連動型モニタリング画面</div>
+                </div>
+                <span class="text-xs font-semibold text-slate-300 bg-slate-800 px-2.5 py-1 rounded border border-[#334155]">DL</span>
+              </button>
+            </div>
+
+            <!-- 一括ダウンロードボタン -->
+            <button onclick="downloadAllProjectFiles()" class="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+              </svg>
+              <span>4ファイルすべてまとめてダウンロード</span>
+            </button>
+          </div>
+
+          <!-- 起動コマンド -->
+          <div class="bg-[#0b1120] border border-[#334155] rounded-lg p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[11px] font-bold text-slate-400">サーバー起動コマンド</span>
+              <button onclick="copySetupCommands()" class="text-xs text-blue-400 hover:text-blue-300 font-medium">コピー</button>
+            </div>
+            <pre id="setup-commands" class="text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed">mkdir -p public && mv index.html public/
+npm install
+npm start</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- タブ3: API ＆ ヘルスチェック確認                                       -->
+    <!-- ===================================================================== -->
+    <section id="panel-api" class="hidden space-y-6">
+      <div class="bg-[#1e293b] border border-[#334155] rounded-xl p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#334155]">
+          <div>
+            <h2 class="text-lg font-bold text-white">外部監視用エンドポイント（/health ＆ /api/status）</h2>
+            <p class="text-xs text-slate-400 mt-1">
+              UptimeRobot 等から5分おきにアクセスしてサーバーのスリープを防ぐ <code class="text-blue-400 font-mono">/health</code> と、稼働状況を返す <code class="text-blue-400 font-mono">/api/status</code> の現在のJSON出力です。
+            </p>
+          </div>
+          <button onclick="renderApiInspector()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition-colors self-start sm:self-auto">
+            最新データに更新
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+          <!-- GET /health -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 text-xs font-bold font-mono bg-emerald-500/20 text-emerald-400 rounded">GET</span>
+                <span class="text-sm font-mono font-semibold text-white">/health</span>
+              </div>
+              <span class="text-xs text-emerald-400 font-mono">200 OK</span>
+            </div>
+            <p class="text-xs text-slate-400">UptimeRobot 監視対象URLのレスポンス形式</p>
+            <pre id="json-health-output" class="bg-[#0b1120] border border-[#334155] rounded-lg p-4 text-xs font-mono text-emerald-300 overflow-x-auto leading-relaxed"></pre>
+          </div>
+
+          <!-- GET /api/status -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 text-xs font-bold font-mono bg-emerald-500/20 text-emerald-400 rounded">GET</span>
+                <span class="text-sm font-mono font-semibold text-white">/api/status</span>
+              </div>
+              <span class="text-xs text-emerald-400 font-mono">200 OK</span>
+            </div>
+            <p class="text-xs text-slate-400">現在のスケジューラー状態・次回予定時刻・実行ログのJSON出力</p>
+            <pre id="json-status-output" class="bg-[#0b1120] border border-[#334155] rounded-lg p-4 text-xs font-mono text-blue-300 overflow-x-auto max-h-96 leading-relaxed"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'dissoku_scheduler_config_jp_v1';
+
+    const defaultConfig = {
+      discordToken: '',
+      targetChannelId: '',
+      targetBotId: '761562078095867916',
+      slashCommandName: 'up',
+      baseIntervalMinutes: 120,
+      randomJitterMinMinutes: 1,
+      randomJitterMaxMinutes: 15
+    };
+
+    const appState = {
+      sessionStartTime: Date.now(),
+      serverStartTimeIso: new Date().toISOString(),
+      config: { ...defaultConfig },
+      botStatus: 'CONFIG_MISSING', // CONFIG_MISSING | READY | RUNNING | STOPPED
+      isRunning: false,
+      lastExecutedAt: null,
+      nextExecutionAt: null,
+      nextDelayMs: null,
+      lastJitterMinutes: null,
+      executionCount: 0,
+      schedulerTimeoutId: null,
+      logs: []
+    };
+
+    function escapeHtml(unsafe) {
+      return String(unsafe)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function addLog(level, message) {
+      const entry = {
+        timestamp: new Date().toISOString(),
+        level,
+        message
+      };
+      appState.logs.unshift(entry);
+      if (appState.logs.length > 100) {
+        appState.logs.pop();
+      }
+      renderLogs();
+    }
+
+    function clearLogs() {
+      appState.logs = [];
+      renderLogs();
+      showToast('ログをクリアしました');
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast-notification');
+      const msgEl = document.getElementById('toast-message');
+      msgEl.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3000);
+    }
+
+    function switchTab(tabName) {
+      const tabs = ['dashboard', 'config', 'api'];
+      tabs.forEach(t => {
+        const panel = document.getElementById(`panel-${t}`);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tabName) {
+          panel.classList.remove('hidden');
+          btn.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+          btn.classList.remove('text-slate-300', 'hover:bg-[#1e293b]');
+        } else {
+          panel.classList.add('hidden');
+          btn.classList.remove('bg-blue-600', 'text-white', 'shadow-sm');
+          btn.classList.add('text-slate-300', 'hover:bg-[#1e293b]');
+        }
+      });
+
+      if (tabName === 'api') {
+        renderApiInspector();
+      }
+    }
+
+    function loadConfiguration() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          appState.config = { ...defaultConfig, ...parsed };
+        }
+      } catch (err) {
+        addLog('ERROR', `設定の読み込みに失敗しました: ${err.message}`);
+      }
+
+      document.getElementById('input-token').value = appState.config.discordToken;
+      document.getElementById('input-channel-id').value = appState.config.targetChannelId;
+      document.getElementById('input-bot-id').value = appState.config.targetBotId;
+      document.getElementById('input-command-name').value = appState.config.slashCommandName;
+      document.getElementById('input-base-min').value = appState.config.baseIntervalMinutes;
+      document.getElementById('input-jitter-min').value = appState.config.randomJitterMinMinutes;
+      document.getElementById('input-jitter-max').value = appState.config.randomJitterMaxMinutes;
+
+      evaluateConfigState();
+    }
+
+    function evaluateConfigState() {
+      const hasToken = Boolean(appState.config.discordToken && appState.config.discordToken.trim().length > 0);
+      const hasChannel = Boolean(appState.config.targetChannelId && appState.config.targetChannelId.trim().length > 0);
+      const isConfigured = hasToken && hasChannel;
+
+      const configDot = document.getElementById('config-dot');
+      if (isConfigured) {
+        configDot.classList.remove('bg-red-500');
+        configDot.classList.add('bg-emerald-400');
+        if (!appState.isRunning && appState.botStatus === 'CONFIG_MISSING') {
+          appState.botStatus = 'READY';
+        }
+      } else {
+        configDot.classList.remove('bg-emerald-400');
+        configDot.classList.add('bg-red-500');
+        stopScheduler(true);
+        appState.botStatus = 'CONFIG_MISSING';
+      }
+
+      updateDashboardUI();
+    }
+
+    function saveConfiguration(e) {
+      e.preventDefault();
+
+      const baseMin = Math.max(1, parseInt(document.getElementById('input-base-min').value, 10) || 120);
+      const jitterMin = Math.max(0, parseInt(document.getElementById('input-jitter-min').value, 10) || 0);
+      const jitterMaxRaw = Math.max(0, parseInt(document.getElementById('input-jitter-max').value, 10) || 0);
+      const jitterMax = Math.max(jitterMin, jitterMaxRaw);
+
+      appState.config = {
+        discordToken: document.getElementById('input-token').value.trim(),
+        targetChannelId: document.getElementById('input-channel-id').value.trim(),
+        targetBotId: document.getElementById('input-bot-id').value.trim() || '761562078095867916',
+        slashCommandName: document.getElementById('input-command-name').value.trim().replace(/^\//, '') || 'up',
+        baseIntervalMinutes: baseMin,
+        randomJitterMinMinutes: jitterMin,
+        randomJitterMaxMinutes: jitterMax
+      };
+
+      document.getElementById('input-jitter-max').value = jitterMax;
+
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState.config));
+      } catch (err) {
+        addLog('WARN', `ブラウザへの設定保存に失敗しました: ${err.message}`);
+      }
+
+      evaluateConfigState();
+
+      if (appState.botStatus === 'CONFIG_MISSING') {
+        addLog('WARN', '設定を保存しましたが、DISCORD_TOKEN または TARGET_CHANNEL_ID が未入力です。');
+        showToast('保存しました（トークンとチャンネルIDの入力が必要です）');
+      } else {
+        addLog('INFO', `設定を保存しました: /${appState.config.slashCommandName}（基本${baseMin}分 ＋ ランダム${jitterMin}〜${jitterMax}分）`);
+        showToast('設定を保存しました');
+        if (appState.isRunning) {
+          scheduleNextExecution();
+        }
+      }
+    }
+
+    function resetConfiguration() {
+      localStorage.removeItem(STORAGE_KEY);
+      appState.config = { ...defaultConfig };
+      appState.executionCount = 0;
+      appState.lastExecutedAt = null;
+      appState.nextExecutionAt = null;
+      appState.nextDelayMs = null;
+      appState.lastJitterMinutes = null;
+      loadConfiguration();
+      addLog('WARN', '設定を初期状態（未設定）にリセットしました。');
+      showToast('設定をリセットしました');
+    }
+
+    function toggleTokenVisibility() {
+      const input = document.getElementById('input-token');
+      const btn = document.getElementById('btn-show-token');
+      if (input.type === 'password') {
+        input.type = 'text';
+        btn.textContent = '隠す';
+      } else {
+        input.type = 'password';
+        btn.textContent = '表示';
+      }
+    }
+
+    // 基本時間 + ランダム揺らぎ（分）を計算
+    function calculateNextDelay() {
+      const minMs = appState.config.randomJitterMinMinutes * 60 * 1000;
+      const maxMs = appState.config.randomJitterMaxMinutes * 60 * 1000;
+      const jitterMs = Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;
+      const baseMs = appState.config.baseIntervalMinutes * 60 * 1000;
+      const totalMs = baseMs + jitterMs;
+      const jitterMinutesExact = (jitterMs / 60000).toFixed(1);
+      return { totalMs, jitterMinutesExact };
+    }
+
+    function scheduleNextExecution() {
+      if (appState.schedulerTimeoutId) {
+        clearTimeout(appState.schedulerTimeoutId);
+        appState.schedulerTimeoutId = null;
+      }
+
+      const { totalMs, jitterMinutesExact } = calculateNextDelay();
+      const nextTime = Date.now() + totalMs;
+
+      appState.nextDelayMs = totalMs;
+      appState.lastJitterMinutes = jitterMinutesExact;
+      appState.nextExecutionAt = nextTime;
+
+      const totalMinutesDisplay = (totalMs / 60000).toFixed(1);
+      addLog(
+        'INFO',
+        `次回 /${appState.config.slashCommandName} を ${totalMinutesDisplay}分後（基本${appState.config.baseIntervalMinutes}分 ＋ ランダム${jitterMinutesExact}分）に予約しました。`
+      );
+
+      appState.schedulerTimeoutId = setTimeout(() => {
+        performExecutionCycle(true);
+      }, totalMs);
+
+      updateDashboardUI();
+    }
+
+    function performExecutionCycle(rescheduleAfter) {
+      if (appState.botStatus === 'CONFIG_MISSING') {
+        addLog('ERROR', '実行できません: DISCORD_TOKEN と TARGET_CHANNEL_ID を設定してください。');
+        return;
+      }
+
+      const now = new Date();
+      appState.lastExecutedAt = now.toISOString();
+      appState.executionCount += 1;
+
+      addLog(
+        'INFO',
+        `[実行 #${appState.executionCount}] /${appState.config.slashCommandName} をトリガーしました（対象Bot: ${appState.config.targetBotId} / チャンネル: ${appState.config.targetChannelId}）`
+      );
+
+      if (rescheduleAfter && appState.isRunning) {
+        scheduleNextExecution();
+      } else {
+        updateDashboardUI();
+      }
+    }
+
+    function toggleScheduler() {
+      if (appState.botStatus === 'CONFIG_MISSING') return;
+
+      if (appState.isRunning) {
+        stopScheduler(false);
+      } else {
+        startScheduler();
+      }
+    }
+
+    function startScheduler() {
+      if (appState.botStatus === 'CONFIG_MISSING') return;
+
+      appState.isRunning = true;
+      appState.botStatus = 'RUNNING';
+      addLog('INFO', 'スケジューラーを開始しました。初回実行後、ランダム間隔タイマーをセットします。');
+      performExecutionCycle(true);
+      showToast('スケジューラーを開始しました');
+    }
+
+    function stopScheduler(silent) {
+      if (appState.schedulerTimeoutId) {
+        clearTimeout(appState.schedulerTimeoutId);
+        appState.schedulerTimeoutId = null;
+      }
+      appState.isRunning = false;
+      appState.nextExecutionAt = null;
+      appState.nextDelayMs = null;
+      appState.lastJitterMinutes = null;
+
+      const hasToken = Boolean(appState.config.discordToken);
+      const hasChannel = Boolean(appState.config.targetChannelId);
+      appState.botStatus = (hasToken && hasChannel) ? 'STOPPED' : 'CONFIG_MISSING';
+
+      if (!silent) {
+        addLog('WARN', 'ユーザー操作によりスケジューラーを停止しました。');
+        showToast('スケジューラーを停止しました');
+      }
+      updateDashboardUI();
+    }
+
+    function executeNow() {
+      if (appState.botStatus === 'CONFIG_MISSING') return;
+      performExecutionCycle(appState.isRunning);
+      showToast(`/${appState.config.slashCommandName} を実行しました`);
+    }
+
+    function formatUptime(ms) {
+      const totalSeconds = Math.floor(ms / 1000);
+      const d = Math.floor(totalSeconds / 86400);
+      const h = Math.floor((totalSeconds % 86400) / 3600);
+      const m = Math.floor((totalSeconds % 3600) / 60);
+      const s = totalSeconds % 60;
+      return `${d}日 ${h}時間 ${m}分 ${s}秒`;
+    }
+
+    function formatCountdown(ms) {
+      if (ms <= 0) return '00:00:00';
+      const totalSeconds = Math.floor(ms / 1000);
+      const h = Math.floor(totalSeconds / 3600);
+      const m = Math.floor((totalSeconds % 3600) / 60);
+      const s = totalSeconds % 60;
+      return [h, m, s].map(v => String(v).padStart(2, '0')).join(':');
+    }
+
+    function maskToken(token) {
+      if (!token) return '未設定';
+      if (token.length <= 10) return '••••••••••';
+      return `${token.slice(0, 6)}...${token.slice(-4)}`;
+    }
+
+    function updateDashboardUI() {
+      const badge = document.getElementById('status-badge');
+      badge.textContent = appState.botStatus;
+
+      if (appState.botStatus === 'RUNNING') {
+        badge.className = 'px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wider uppercase border bg-emerald-500/15 text-emerald-400 border-emerald-500/50';
+      } else if (appState.botStatus === 'READY' || appState.botStatus === 'STOPPED') {
+        badge.className = 'px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wider uppercase border bg-amber-500/15 text-amber-400 border-amber-500/50';
+      } else {
+        badge.className = 'px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wider uppercase border bg-red-500/15 text-red-400 border-red-500/50';
+      }
+
+      const alertBanner = document.getElementById('config-alert-banner');
+      const corsNote = document.getElementById('browser-cors-note');
+      if (appState.botStatus === 'CONFIG_MISSING') {
+        alertBanner.classList.remove('hidden');
+        corsNote.classList.add('hidden');
+      } else {
+        alertBanner.classList.add('hidden');
+        corsNote.classList.remove('hidden');
+      }
+
+      const targetInfoEl = document.getElementById('dash-target-info');
+      const tokenMaskEl = document.getElementById('dash-token-mask');
+      if (appState.config.targetChannelId) {
+        targetInfoEl.textContent = `CH: ${appState.config.targetChannelId}`;
+      } else {
+        targetInfoEl.textContent = '未設定';
+      }
+      tokenMaskEl.textContent = `トークン: ${maskToken(appState.config.discordToken)}`;
+
+      const policyEl = document.getElementById('dash-interval-policy');
+      policyEl.textContent = `/${appState.config.slashCommandName} (${appState.config.baseIntervalMinutes}分 + ランダム${appState.config.randomJitterMinMinutes}〜${appState.config.randomJitterMaxMinutes}分)`;
+
+      const lastJitterEl = document.getElementById('dash-last-jitter');
+      if (appState.nextDelayMs) {
+        lastJitterEl.textContent = `今回の待機時間: ${(appState.nextDelayMs / 60000).toFixed(1)}分 (+${appState.lastJitterMinutes}分 揺らぎ)`;
+      } else {
+        lastJitterEl.textContent = '次回待機時間: 待機中';
+      }
+
+      const nextExecEl = document.getElementById('dash-next-exec');
+      if (appState.nextExecutionAt) {
+        nextExecEl.textContent = `次回予定時刻: ${new Date(appState.nextExecutionAt).toLocaleTimeString()}`;
+      } else {
+        nextExecEl.textContent = '次回予定時刻: 未予約';
+      }
+
+      document.getElementById('dash-last-exec').textContent = appState.lastExecutedAt
+        ? new Date(appState.lastExecutedAt).toLocaleString('ja-JP')
+        : '実行履歴なし';
+      document.getElementById('dash-exec-count').textContent = `${appState.executionCount} 回`;
+
+      const toggleBtn = document.getElementById('btn-toggle-scheduler');
+      const toggleLabel = document.getElementById('btn-toggle-label');
+      const execNowBtn = document.getElementById('btn-execute-now');
+
+      const disabled = appState.botStatus === 'CONFIG_MISSING';
+      toggleBtn.disabled = disabled;
+      execNowBtn.disabled = disabled;
+
+      if (appState.isRunning) {
+        toggleLabel.textContent = 'スケジューラー停止';
+        toggleBtn.classList.remove('bg-emerald-600', 'hover:bg-emerald-500');
+        toggleBtn.classList.add('bg-amber-600', 'hover:bg-amber-500');
+      } else {
+        toggleLabel.textContent = 'スケジューラー開始';
+        toggleBtn.classList.remove('bg-amber-600', 'hover:bg-amber-500');
+        toggleBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-500');
+      }
+    }
+
+    function renderLogs() {
+      const container = document.getElementById('runtime-logs');
+      if (appState.logs.length === 0) {
+        container.innerHTML = '<div class="text-slate-500">ログはまだありません。</div>';
+        return;
+      }
+
+      container.innerHTML = appState.logs.map(log => {
+        const levelColor =
+          log.level === 'INFO' ? 'text-emerald-400' :
+          log.level === 'WARN' ? 'text-amber-400' : 'text-red-400';
+        return `
+          <div class="border-b border-slate-800/80 pb-1.5 last:border-b-0">
+            <span class="text-slate-500">[${new Date(log.timestamp).toLocaleTimeString('ja-JP')}]</span>
+            <span class="${levelColor} font-semibold">[${log.level}]</span>
+            <span class="text-slate-200">${escapeHtml(log.message)}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderApiInspector() {
+      const uptimeSec = Math.floor((Date.now() - appState.sessionStartTime) / 1000);
+
+      const healthPayload = {
+        status: 'OK',
+        botStatus: appState.botStatus,
+        uptimeSeconds: uptimeSec,
+        timestamp: new Date().toISOString()
+      };
+
+      const statusPayload = {
+        serverStartTime: appState.serverStartTimeIso,
+        uptimeSeconds: uptimeSec,
+        botStatus: appState.botStatus,
+        configValid: appState.botStatus !== 'CONFIG_MISSING',
+        targetChannelId: appState.config.targetChannelId || 'NOT_SET',
+        targetBotId: appState.config.targetBotId,
+        commandText: `/${appState.config.slashCommandName}`,
+        intervalPolicy: `${appState.config.baseIntervalMinutes}m + random(${appState.config.randomJitterMinMinutes}m~${appState.config.randomJitterMaxMinutes}m)`,
+        lastExecutedAt: appState.lastExecutedAt,
+        nextExecutionAt: appState.nextExecutionAt ? new Date(appState.nextExecutionAt).toISOString() : null,
+        executionCount: appState.executionCount,
+        logs: appState.logs.slice(0, 10)
+      };
+
+      document.getElementById('json-health-output').textContent = JSON.stringify(healthPayload, null, 2);
+      document.getElementById('json-status-output').textContent = JSON.stringify(statusPayload, null, 2);
+    }
+
+    // =========================================================================
+    // 実稼働用 Node.js サーバーファイル生成 ＆ ダウンロード処理
+    // =========================================================================
+    function generateEnvContent() {
+      const c = appState.config;
+      return `PORT=3000
+DISCORD_TOKEN=${c.discordToken}
+TARGET_CHANNEL_ID=${c.targetChannelId}
+TARGET_BOT_ID=${c.targetBotId}
+SLASH_COMMAND_NAME=${c.slashCommandName}
+BASE_INTERVAL_MINUTES=${c.baseIntervalMinutes}
+RANDOM_JITTER_MIN_MINUTES=${c.randomJitterMinMinutes}
+RANDOM_JITTER_MAX_MINUTES=${c.randomJitterMaxMinutes}
+`;
+    }
+
+    function generatePackageJsonContent() {
+      return JSON.stringify({
+        name: "dissoku-auto-up-scheduler",
+        version: "1.0.0",
+        description: "Always-on web server and randomized 2-hour interval Dissoku /up slash command client",
+        main: "index.js",
+        scripts: {
+          start: "node index.js"
+        },
+        dependencies: {
+          "discord.js-selfbot-v13": "^3.4.3",
+          "dotenv": "^16.4.5",
+          "express": "^4.19.2"
+        },
+        engines: {
+          node: ">=18.0.0"
+        }
+      }, null, 2) + "\n";
+    }
+
+    function generateIndexJsContent() {
+      return `require('dotenv').config();
+const express = require('express');
+const path = require('path');
+const { Client } = require('discord.js-selfbot-v13');
+
+const app = express();
+
+const PORT = parseInt(process.env.PORT, 10) || 3000;
+const DISCORD_TOKEN = (process.env.DISCORD_TOKEN || '').trim();
+const TARGET_CHANNEL_ID = (process.env.TARGET_CHANNEL_ID || '').trim();
+const TARGET_BOT_ID = (process.env.TARGET_BOT_ID || '761562078095867916').trim();
+const SLASH_COMMAND_NAME = (process.env.SLASH_COMMAND_NAME || 'up').trim();
+
+const BASE_INTERVAL_MINUTES = parseInt(process.env.BASE_INTERVAL_MINUTES, 10) || 120;
+const RANDOM_JITTER_MIN_MINUTES = parseInt(process.env.RANDOM_JITTER_MIN_MINUTES, 10) || 1;
+const RANDOM_JITTER_MAX_MINUTES = parseInt(process.env.RANDOM_JITTER_MAX_MINUTES, 10) || 15;
+
+const state = {
+  serverStartTime: new Date().toISOString(),
+  botStatus: 'INITIALIZING',
+  botUser: null,
+  lastExecutedAt: null,
+  nextExecutionAt: null,
+  nextDelayMs: null,
+  executionCount: 0,
+  lastError: null,
+  isExecuting: false,
+  logs: []
+};
+
+function addLog(level, message) {
+  const entry = {
+    timestamp: new Date().toISOString(),
+    level,
+    message
+  };
+  state.logs.unshift(entry);
+  if (state.logs.length > 100) {
+    state.logs.pop();
+  }
+  console.log(\`[\${entry.timestamp}] [\${level}] \${message}\`);
+}
+
+process.on('uncaughtException', (err) => {
+  state.lastError = err.message;
+  addLog('ERROR', \`Uncaught Exception: \${err.message}\`);
+});
+
+process.on('unhandledRejection', (reason) => {
+  const msg = reason instanceof Error ? reason.message : String(reason);
+  state.lastError = msg;
+  addLog('ERROR', \`Unhandled Rejection: \${msg}\`);
+});
+
+function calculateNextDelayMs() {
+  const minMs = RANDOM_JITTER_MIN_MINUTES * 60 * 1000;
+  const maxMs = RANDOM_JITTER_MAX_MINUTES * 60 * 1000;
+  const effectiveMaxMs = Math.max(minMs, maxMs);
+  const jitterMs = Math.floor(Math.random() * (effectiveMaxMs - minMs + 1)) + minMs;
+  const baseMs = BASE_INTERVAL_MINUTES * 60 * 1000;
+  return baseMs + jitterMs;
+}
+
+const client = new Client({
+  checkUpdate: false
+});
+
+let scheduledTimeout = null;
+
+function scheduleNextExecution() {
+  if (scheduledTimeout) {
+    clearTimeout(scheduledTimeout);
+    scheduledTimeout = null;
+  }
+
+  const delayMs = calculateNextDelayMs();
+  const nextDate = new Date(Date.now() + delayMs);
+  state.nextDelayMs = delayMs;
+  state.nextExecutionAt = nextDate.toISOString();
+
+  const totalMinutes = (delayMs / 60000).toFixed(2);
+  addLog('INFO', \`Next execution scheduled in \${totalMinutes} minutes (at \${nextDate.toISOString()}).\`);
+
+  scheduledTimeout = setTimeout(async () => {
+    await executeScheduledSlashCommand();
+    scheduleNextExecution();
+  }, delayMs);
+}
+
+async function executeScheduledSlashCommand() {
+  if (state.isExecuting) {
+    addLog('WARN', 'Execution already in progress. Skipping duplicate trigger.');
+    return { success: false, message: 'Execution already in progress.' };
+  }
+
+  if (!client.isReady()) {
+    const msg = 'Discord client is not ready. Cannot execute slash command.';
+    addLog('WARN', msg);
+    return { success: false, message: msg };
+  }
+
+  if (!TARGET_CHANNEL_ID) {
+    const msg = 'TARGET_CHANNEL_ID is empty. Set it in environment variables.';
+    state.lastError = msg;
+    addLog('ERROR', msg);
+    return { success: false, message: msg };
+  }
+
+  state.isExecuting = true;
+
+  try {
+    const channel = await client.channels.fetch(TARGET_CHANNEL_ID);
+    if (!channel || typeof channel.sendSlash !== 'function') {
+      throw new Error(\`Channel \${TARGET_CHANNEL_ID} could not be fetched or does not support slash commands.\`);
+    }
+
+    await channel.sendSlash(TARGET_BOT_ID, SLASH_COMMAND_NAME);
+
+    const now = new Date();
+    state.lastExecutedAt = now.toISOString();
+    state.executionCount += 1;
+    state.lastError = null;
+    addLog('INFO', \`Successfully sent "/\${SLASH_COMMAND_NAME}" to bot \${TARGET_BOT_ID} in channel \${TARGET_CHANNEL_ID}.\`);
+    return { success: true, message: \`Sent /\${SLASH_COMMAND_NAME} successfully.\` };
+  } catch (err) {
+    state.lastError = err.message;
+    addLog('ERROR', \`Failed to send slash command: \${err.message}\`);
+    return { success: false, message: err.message };
+  } finally {
+    state.isExecuting = false;
+  }
+}
+
+client.on('ready', async () => {
+  state.botStatus = 'ONLINE';
+  state.botUser = \`\${client.user.tag} (\${client.user.id})\`;
+  addLog('INFO', \`Authenticated with Discord as \${state.botUser}\`);
+
+  await executeScheduledSlashCommand();
+  scheduleNextExecution();
+});
+
+client.on('disconnect', () => {
+  state.botStatus = 'DISCONNECTED';
+  addLog('WARN', 'Disconnected from Discord gateway.');
+});
+
+client.on('reconnecting', () => {
+  state.botStatus = 'RECONNECTING';
+  addLog('INFO', 'Reconnecting to Discord gateway...');
+});
+
+client.on('error', (err) => {
+  state.lastError = err.message;
+  addLog('ERROR', \`Discord client error: \${err.message}\`);
+});
+
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'OK',
+    botStatus: state.botStatus,
+    uptimeSeconds: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString()
+  });
+});
+
+app.get('/api/status', (req, res) => {
+  res.status(200).json({
+    serverStartTime: state.serverStartTime,
+    uptimeSeconds: Math.floor(process.uptime()),
+    botStatus: state.botStatus,
+    botUser: state.botUser,
+    configValid: Boolean(DISCORD_TOKEN && TARGET_CHANNEL_ID),
+    targetChannelConfigured: Boolean(TARGET_CHANNEL_ID),
+    targetBotId: TARGET_BOT_ID,
+    commandText: \`/\${SLASH_COMMAND_NAME}\`,
+    intervalPolicy: \`\${BASE_INTERVAL_MINUTES}m + random(\${RANDOM_JITTER_MIN_MINUTES}m~\${RANDOM_JITTER_MAX_MINUTES}m)\`,
+    lastExecutedAt: state.lastExecutedAt,
+    nextExecutionAt: state.nextExecutionAt,
+    executionCount: state.executionCount,
+    isExecuting: state.isExecuting,
+    lastError: state.lastError,
+    logs: state.logs
+  });
+});
+
+app.post('/api/trigger', async (req, res) => {
+  if (state.botStatus !== 'ONLINE') {
+    return res.status(503).json({
+      success: false,
+      message: \`Cannot trigger command while bot status is \${state.botStatus}.\`
+    });
+  }
+
+  const result = await executeScheduledSlashCommand();
+  if (result.success) {
+    scheduleNextExecution();
+    return res.status(200).json(result);
+  }
+  return res.status(500).json(result);
+});
+
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+app.listen(PORT, '0.0.0.0', () => {
+  addLog('INFO', \`HTTP server started on 0.0.0.0:\${PORT}\`);
+
+  if (!DISCORD_TOKEN) {
+    state.botStatus = 'CONFIG_MISSING';
+    state.lastError = 'DISCORD_TOKEN is not set in environment variables.';
+    addLog('ERROR', state.lastError);
+    return;
+  }
+
+  if (!TARGET_CHANNEL_ID) {
+    addLog('WARN', 'TARGET_CHANNEL_ID is not set yet. Login will proceed, but command execution will fail until configured.');
+  }
+
+  client.login(DISCORD_TOKEN).catch((err) => {
+    state.botStatus = 'LOGIN_FAILED';
+    state.lastError = err.message;
+    addLog('ERROR', \`Discord login failed: \${err.message}\`);
+  });
+});
+`;
+    }
+
+    function generatePublicIndexHtmlContent() {
+      return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dissoku /up Scheduler (Live Server)</title>
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      line-height: 1.6;
+      padding: 2rem 1rem;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { font-size: 1.4rem; font-weight: 700; }
+    .badge {
+      padding: 0.35rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    .badge-online { background-color: rgba(16, 185, 129, 0.15); color: var(--success); border: 1px solid var(--success); }
+    .badge-offline { background-color: rgba(239, 68, 68, 0.15); color: var(--danger); border: 1px solid var(--danger); }
+    .badge-warn { background-color: rgba(245, 158, 11, 0.15); color: var(--warning); border: 1px solid var(--warning); }
+    .alert-box {
+      background-color: rgba(239, 68, 68, 0.15);
+      border: 1px solid var(--danger);
+      color: #fca5a5;
+      padding: 1rem;
+      border-radius: 0.5rem;
+      margin-bottom: 1.5rem;
+      display: none;
+      font-size: 0.9rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 1.2rem;
+    }
+    .card-title { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.4rem; }
+    .card-value { font-size: 1.15rem; font-weight: 600; word-break: break-all; }
+    .actions { display: flex; gap: 1rem; margin-bottom: 1.5rem; }
+    button {
+      background-color: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 0.65rem 1.25rem;
+      border-radius: 0.375rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background-color: var(--accent-hover); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .logs-container {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 1.2rem;
+    }
+    .logs-header { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
+    .log-list {
+      max-height: 340px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+      background-color: #0b1120;
+      padding: 1rem;
+      border-radius: 0.375rem;
+      border: 1px solid var(--border);
+    }
+    .log-item { margin-bottom: 0.4rem; border-bottom: 1px solid #1e293b; padding-bottom: 0.4rem; }
+    .log-time { color: var(--text-muted); }
+    .log-INFO { color: var(--success); }
+    .log-WARN { color: var(--warning); }
+    .log-ERROR { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Dissoku (/up) Scheduler</h1>
+      <span id="status-badge" class="badge badge-warn">CONNECTING...</span>
+    </header>
+    <div id="error-alert" class="alert-box"></div>
+    <div class="grid">
+      <div class="card"><div class="card-title">Authenticated Account</div><div id="bot-user" class="card-value">Not Connected</div></div>
+      <div class="card"><div class="card-title">Server Uptime</div><div id="uptime" class="card-value">0d 0h 0m 0s</div></div>
+      <div class="card"><div class="card-title">Interval Policy</div><div id="interval-policy" class="card-value">-</div></div>
+      <div class="card"><div class="card-title">Successful Executions</div><div id="exec-count" class="card-value">0</div></div>
+      <div class="card"><div class="card-title">Last Executed At</div><div id="last-exec" class="card-value">Never</div></div>
+      <div class="card"><div class="card-title">Next Scheduled Execution</div><div id="next-exec" class="card-value">Not Scheduled</div></div>
+    </div>
+    <div class="actions">
+      <button onclick="fetchStatus()">Refresh Status</button>
+      <button id="trigger-btn" onclick="triggerCommand()" disabled>Execute /up Now</button>
+    </div>
+    <div class="logs-container">
+      <div class="logs-header">Runtime Logs</div>
+      <div id="log-list" class="log-list">Fetching logs from backend...</div>
+    </div>
+  </div>
+  <script>
+    function formatUptime(seconds) {
+      const d = Math.floor(seconds / 86400);
+      const h = Math.floor((seconds % 86400) / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      const s = seconds % 60;
+      return \`\${d}d \${h}h \${m}m \${s}s\`;
+    }
+    function formatDate(iso) { return iso ? new Date(iso).toLocaleString() : 'None'; }
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    async function fetchStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        const badge = document.getElementById('status-badge');
+        badge.textContent = data.botStatus;
+        badge.className = 'badge ' + (data.botStatus === 'ONLINE' ? 'badge-online' : data.botStatus === 'INITIALIZING' || data.botStatus === 'RECONNECTING' ? 'badge-warn' : 'badge-offline');
+        const alertBox = document.getElementById('error-alert');
+        if (data.lastError) { alertBox.style.display = 'block'; alertBox.textContent = \`Error: \${data.lastError}\`; }
+        else { alertBox.style.display = 'none'; }
+        document.getElementById('bot-user').textContent = data.botUser || 'Not Connected';
+        document.getElementById('uptime').textContent = formatUptime(data.uptimeSeconds);
+        document.getElementById('interval-policy').textContent = \`\${data.commandText} (\${data.intervalPolicy})\`;
+        document.getElementById('exec-count').textContent = data.executionCount;
+        document.getElementById('last-exec').textContent = formatDate(data.lastExecutedAt);
+        document.getElementById('next-exec').textContent = formatDate(data.nextExecutionAt);
+        document.getElementById('trigger-btn').disabled = data.botStatus !== 'ONLINE' || data.isExecuting || !data.targetChannelConfigured;
+        const logList = document.getElementById('log-list');
+        logList.innerHTML = (data.logs || []).map(l => \`<div class="log-item"><span class="log-time">[\${new Date(l.timestamp).toLocaleTimeString()}]</span> <span class="log-\${l.level}">[\${l.level}]</span> <span>\${escapeHtml(l.message)}</span></div>\`).join('') || 'No logs.';
+      } catch (e) {}
+    }
+    async function triggerCommand() {
+      document.getElementById('trigger-btn').disabled = true;
+      await fetch('/api/trigger', { method: 'POST' });
+      await fetchStatus();
+    }
+    fetchStatus();
+    setInterval(fetchStatus, 5000);
+  <\/script>
+</body>
+</html>
+`;
+    }
+
+    function triggerBlobDownload(filename, content) {
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadProjectFile(type) {
+      if (type === 'env') {
+        triggerBlobDownload('.env', generateEnvContent());
+        showToast('.env をダウンロードしました');
+      } else if (type === 'index.js') {
+        triggerBlobDownload('index.js', generateIndexJsContent());
+        showToast('index.js をダウンロードしました');
+      } else if (type === 'package.json') {
+        triggerBlobDownload('package.json', generatePackageJsonContent());
+        showToast('package.json をダウンロードしました');
+      } else if (type === 'index.html') {
+        triggerBlobDownload('index.html', generatePublicIndexHtmlContent());
+        showToast('index.html（publicフォルダ用）をダウンロードしました');
+      }
+    }
+
+    function downloadAllProjectFiles() {
+      const files = [
+        { name: '.env', content: generateEnvContent() },
+        { name: 'package.json', content: generatePackageJsonContent() },
+        { name: 'index.js', content: generateIndexJsContent() },
+        { name: 'index.html', content: generatePublicIndexHtmlContent() }
+      ];
+      files.forEach((file, idx) => {
+        setTimeout(() => {
+          triggerBlobDownload(file.name, file.content);
+        }, idx * 250);
+      });
+      showToast('4ファイルを一括ダウンロードしています...');
+    }
+
+    function copySetupCommands() {
+      const text = document.getElementById('setup-commands').textContent;
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      showToast('コマンドをクリップボードにコピーしました');
+    }
+
+    // 初期化（ダミーデータは一切投入せず未設定状態で開始）
+    loadConfiguration();
+
+    setInterval(() => {
+      const uptimeMs = Date.now() - appState.sessionStartTime;
+      document.getElementById('dash-uptime').textContent = formatUptime(uptimeMs);
+
+      const countdownEl = document.getElementById('dash-countdown');
+      if (appState.isRunning && appState.nextExecutionAt) {
+        const remaining = appState.nextExecutionAt - Date.now();
+        countdownEl.textContent = formatCountdown(remaining);
+      } else {
+        countdownEl.textContent = '--:--:--';
+      }
+    }, 1000);
+  </script>
+</body>
+</html>
