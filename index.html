@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dissoku /up Scheduler (Live Server)</title>
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      line-height: 1.6;
+      padding: 2rem 1rem;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { font-size: 1.4rem; font-weight: 700; }
+    .badge {
+      padding: 0.35rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    .badge-online { background-color: rgba(16, 185, 129, 0.15); color: var(--success); border: 1px solid var(--success); }
+    .badge-offline { background-color: rgba(239, 68, 68, 0.15); color: var(--danger); border: 1px solid var(--danger); }
+    .badge-warn { background-color: rgba(245, 158, 11, 0.15); color: var(--warning); border: 1px solid var(--warning); }
+    .alert-box {
+      background-color: rgba(239, 68, 68, 0.15);
+      border: 1px solid var(--danger);
+      color: #fca5a5;
+      padding: 1rem;
+      border-radius: 0.5rem;
+      margin-bottom: 1.5rem;
+      display: none;
+      font-size: 0.9rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 1.2rem;
+    }
+    .card-title { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.4rem; }
+    .card-value { font-size: 1.15rem; font-weight: 600; word-break: break-all; }
+    .actions { display: flex; gap: 1rem; margin-bottom: 1.5rem; }
+    button {
+      background-color: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 0.65rem 1.25rem;
+      border-radius: 0.375rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background-color: var(--accent-hover); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .logs-container {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 1.2rem;
+    }
+    .logs-header { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; }
+    .log-list {
+      max-height: 340px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+      background-color: #0b1120;
+      padding: 1rem;
+      border-radius: 0.375rem;
+      border: 1px solid var(--border);
+    }
+    .log-item { margin-bottom: 0.4rem; border-bottom: 1px solid #1e293b; padding-bottom: 0.4rem; }
+    .log-time { color: var(--text-muted); }
+    .log-INFO { color: var(--success); }
+    .log-WARN { color: var(--warning); }
+    .log-ERROR { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Dissoku (/up) Scheduler</h1>
+      <span id="status-badge" class="badge badge-warn">CONNECTING...</span>
+    </header>
+    <div id="error-alert" class="alert-box"></div>
+    <div class="grid">
+      <div class="card"><div class="card-title">Authenticated Account</div><div id="bot-user" class="card-value">Not Connected</div></div>
+      <div class="card"><div class="card-title">Server Uptime</div><div id="uptime" class="card-value">0d 0h 0m 0s</div></div>
+      <div class="card"><div class="card-title">Interval Policy</div><div id="interval-policy" class="card-value">-</div></div>
+      <div class="card"><div class="card-title">Successful Executions</div><div id="exec-count" class="card-value">0</div></div>
+      <div class="card"><div class="card-title">Last Executed At</div><div id="last-exec" class="card-value">Never</div></div>
+      <div class="card"><div class="card-title">Next Scheduled Execution</div><div id="next-exec" class="card-value">Not Scheduled</div></div>
+    </div>
+    <div class="actions">
+      <button onclick="fetchStatus()">Refresh Status</button>
+      <button id="trigger-btn" onclick="triggerCommand()" disabled>Execute /up Now</button>
+    </div>
+    <div class="logs-container">
+      <div class="logs-header">Runtime Logs</div>
+      <div id="log-list" class="log-list">Fetching logs from backend...</div>
+    </div>
+  </div>
+  <script>
+    function formatUptime(seconds) {
+      const d = Math.floor(seconds / 86400);
+      const h = Math.floor((seconds % 86400) / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      const s = seconds % 60;
+      return `${d}d ${h}h ${m}m ${s}s`;
+    }
+    function formatDate(iso) { return iso ? new Date(iso).toLocaleString() : 'None'; }
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    async function fetchStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        const badge = document.getElementById('status-badge');
+        badge.textContent = data.botStatus;
+        badge.className = 'badge ' + (data.botStatus === 'ONLINE' ? 'badge-online' : data.botStatus === 'INITIALIZING' || data.botStatus === 'RECONNECTING' ? 'badge-warn' : 'badge-offline');
+        const alertBox = document.getElementById('error-alert');
+        if (data.lastError) { alertBox.style.display = 'block'; alertBox.textContent = `Error: ${data.lastError}`; }
+        else { alertBox.style.display = 'none'; }
+        document.getElementById('bot-user').textContent = data.botUser || 'Not Connected';
+        document.getElementById('uptime').textContent = formatUptime(data.uptimeSeconds);
+        document.getElementById('interval-policy').textContent = `${data.commandText} (${data.intervalPolicy})`;
+        document.getElementById('exec-count').textContent = data.executionCount;
+        document.getElementById('last-exec').textContent = formatDate(data.lastExecutedAt);
+        document.getElementById('next-exec').textContent = formatDate(data.nextExecutionAt);
+        document.getElementById('trigger-btn').disabled = data.botStatus !== 'ONLINE' || data.isExecuting || !data.targetChannelConfigured;
+        const logList = document.getElementById('log-list');
+        logList.innerHTML = (data.logs || []).map(l => `<div class="log-item"><span class="log-time">[${new Date(l.timestamp).toLocaleTimeString()}]</span> <span class="log-${l.level}">[${l.level}]</span> <span>${escapeHtml(l.message)}</span></div>`).join('') || 'No logs.';
+      } catch (e) {}
+    }
+    async function triggerCommand() {
+      document.getElementById('trigger-btn').disabled = true;
+      await fetch('/api/trigger', { method: 'POST' });
+      await fetchStatus();
+    }
+    fetchStatus();
+    setInterval(fetchStatus, 5000);
+  </script>
+</body>
+</html>
