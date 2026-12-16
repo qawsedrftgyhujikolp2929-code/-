@@ -1,0 +1,19 @@
+{
+  "role": "Senior Full-Stack Web Engineer",
+  "task": "create_always_on_web_application",
+  "language": "Node.js (Express) + HTML/CSS/JavaScript",
+  "requirements": [
+    "ホスティング環境（Render, Railway, VPSなど）で24時間常時稼働するWebサイトおよびサーバーを構築すること",
+    "外部からのアクセスやヘルスチェック（UptimeRobot等）に応答するエンドポイント（/health）を実装すること",
+    "プロセスが落ちにくいよう適切なエラーハンドリングを組み込むこと",
+    "省略やプレースホルダー（TODOコメントなど）を一切使わず、そのままコピペして動く完全なコードを出力すること"
+  ],
+  "constraints": {
+    "output_format": "complete_working_code_only",
+    "no_omissions": true,
+    "no_placeholders": true,
+    "no_greetings": true,
+    "no_explanations": true
+  },
+  "specification": "常時起動するシンプルなWebサイト（トップページ表示と、サーバー稼働状況を確認できるAPIエンドポイントを備えた構成）"
+}
